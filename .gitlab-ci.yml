@@ -1,26 +1,335 @@
 stages:
+  - validate
   - build
   - test
+  - security
+  - quality
+  - deploy
 
 variables:
   GO_VERSION: "1.21"
+  NODE_VERSION: "18"
+  DOCKER_IMAGE: "registry.gitlab.com/rechain-ai/rechain-ide"
+  DOCKER_TAG: "$CI_COMMIT_REF_SLUG"
 
 before_script:
   - go version
+  - node --version
+  - npm --version
 
+# Validation stage
+validate:
+  stage: validate
+  image: golang:${GO_VERSION}
+  script:
+    - cd rechain-ide
+    - go mod verify
+    - go mod tidy
+    - git diff --exit-code go.mod go.sum || (echo "go.mod or go.sum changed, please run go mod tidy" && exit 1)
+  only:
+    - merge_requests
+    - main
+    - develop
+
+# Build stage
 build:
   stage: build
   image: golang:${GO_VERSION}
   script:
     - cd rechain-ide
-    - go build -v ./...
+    - echo "Building all modules..."
+    - for dir in agents cli kernel orchestrator quantum rag shared vscode-extension web6-3d; do
+        if [ -d "$dir" ] && [ -f "$dir/go.mod" ]; then
+          echo "Building $dir..."
+          cd $dir && go build ./... && cd ..
+        fi
+      done
+    - echo "Build completed successfully"
   artifacts:
     paths:
       - rechain-ide/
+    expire_in: 1 week
 
+# Test stage
 test:
   stage: test
   image: golang:${GO_VERSION}
   script:
     - cd rechain-ide
-    - go test -v ./...
+    - echo "Running tests for all modules..."
+    - for dir in agents cli kernel orchestrator quantum rag shared vscode-extension web6-3d; do
+        if [ -d "$dir" ] && [ -f "$dir/go.mod" ]; then
+          echo "Testing $dir..."
+          cd $dir && go test ./... -v -coverprofile=coverage.out && cd ..
+        fi
+      done
+    - echo "Tests completed"
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: rechain-ide/**/coverage.out
+    expire_in: 1 week
+
+# Unit tests with coverage
+unit-tests:
+  stage: test
+  image: golang:${GO_VERSION}
+  script:
+    - cd rechain-ide
+    - go test ./... -short -race -coverprofile=coverage.txt -covermode=atomic
+    - go tool cover -func=coverage.txt
+  artifacts:
+    paths:
+      - rechain-ide/coverage.txt
+    expire_in: 1 week
+
+# Integration tests
+integration-tests:
+  stage: test
+  image: golang:${GO_VERSION}
+  script:
+    - cd rechain-ide
+    - echo "Running integration tests..."
+    - go test ./... -tags=integration -timeout 10m
+  only:
+    - merge_requests
+    - main
+    - develop
+
+# Security scanning
+security-scan:
+  stage: security
+  image: golang:${GO_VERSION}
+  script:
+    - cd rechain-ide
+    - echo "Running security checks..."
+    # Install gosec if not present
+    - go install github.com/securego/gosec/v2/cmd/gosec@latest
+    - $HOME/go/bin/gosec ./...
+    - echo "Checking for vulnerable dependencies..."
+    - go list -m all | grep -E "(\s+)(v[0-9]+\.[0-9]+\.[0-9]+)" || true
+  allow_failure: true
+  artifacts:
+    reports:
+      sast: gl-sast-report.json
+
+# Code quality
+code-quality:
+  stage: quality
+  image: golang:${GO_VERSION}
+  script:
+    - cd rechain-ide
+    - echo "Running code quality checks..."
+    # Install golangci-lint if not present
+    - curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $(go env GOPATH)/bin v1.55.2
+    - golangci-lint run ./...
+    - echo "Checking code formatting..."
+    - gofmt -d -e -s .
+  allow_failure: false
+
+# VS Code extension build
+vscode-extension-build:
+  stage: build
+  image: node:${NODE_VERSION}
+  script:
+    - cd rechain-ide/vscode-extension/extension
+    - npm ci
+    - npm run compile
+    - echo "VS Code extension built successfully"
+  artifacts:
+    paths:
+      - rechain-ide/vscode-extension/extension/dist/
+    expire_in: 1 week
+  only:
+    - merge_requests
+    - main
+    - develop
+
+# Docker build for orchestrator
+docker-build-orchestrator:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - cd rechain-ide/orchestrator
+    - docker build -t $DOCKER_IMAGE/orchestrator:$DOCKER_TAG .
+    - docker tag $DOCKER_IMAGE/orchestrator:$DOCKER_TAG $DOCKER_IMAGE/orchestrator:latest
+  only:
+    - tags
+    - main
+
+# Docker build for kernel
+docker-build-kernel:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - cd rechain-ide/kernel
+    - docker build -t $DOCKER_IMAGE/kernel:$DOCKER_TAG .
+    - docker tag $DOCKER_IMAGE/kernel:$DOCKER_TAG $DOCKER_IMAGE/kernel:latest
+  only:
+    - tags
+    - main
+
+# Docker build for quantum
+docker-build-quantum:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - cd rechain-ide/quantum
+    - docker build -t $DOCKER_IMAGE/quantum:$DOCKER_TAG .
+    - docker tag $DOCKER_IMAGE/quantum:$DOCKER_TAG $DOCKER_IMAGE/quantum:latest
+  only:
+    - tags
+    - main
+
+# Docker build for RAG
+docker-build-rag:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - cd rechain-ide/rag
+    - docker build -t $DOCKER_IMAGE/rag:$DOCKER_TAG .
+    - docker tag $DOCKER_IMAGE/rag:$DOCKER_TAG $DOCKER_IMAGE/rag:latest
+  only:
+    - tags
+    - main
+
+# Docker build for web6-3d
+docker-build-web6-3d:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - cd rechain-ide/web6-3d
+    - docker build -t $DOCKER_IMAGE/web6-3d:$DOCKER_TAG .
+    - docker tag $DOCKER_IMAGE/web6-3d:$DOCKER_TAG $DOCKER_IMAGE/web6-3d:latest
+  only:
+    - tags
+    - main
+
+# Docker build for full stack (compose)
+docker-build-full:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - echo "Building all Docker images for full stack..."
+    - cd rechain-ide/orchestrator && docker build -t $DOCKER_IMAGE/orchestrator:$DOCKER_TAG .
+    - cd ../kernel && docker build -t $DOCKER_IMAGE/kernel:$DOCKER_TAG .
+    - cd ../quantum && docker build -t $DOCKER_IMAGE/quantum:$DOCKER_TAG .
+    - cd ../rag && docker build -t $DOCKER_IMAGE/rag:$DOCKER_TAG .
+    - cd ../web6-3d && docker build -t $DOCKER_IMAGE/web6-3d:$DOCKER_TAG .
+    - echo "Tagging as latest..."
+    - docker tag $DOCKER_IMAGE/orchestrator:$DOCKER_TAG $DOCKER_IMAGE/orchestrator:latest
+    - docker tag $DOCKER_IMAGE/kernel:$DOCKER_TAG $DOCKER_IMAGE/kernel:latest
+    - docker tag $DOCKER_IMAGE/quantum:$DOCKER_TAG $DOCKER_IMAGE/quantum:latest
+    - docker tag $DOCKER_IMAGE/rag:$DOCKER_TAG $DOCKER_IMAGE/rag:latest
+    - docker tag $DOCKER_IMAGE/web6-3d:$DOCKER_TAG $DOCKER_IMAGE/web6-3d:latest
+  only:
+    - tags
+    - main
+
+# Deploy to staging
+deploy-staging:
+  stage: deploy
+  image: alpine:latest
+  script:
+    - echo "Deploying to staging environment..."
+    - apk add --no-cache curl
+    - curl -X POST -H "Content-Type: application/json" -d '{"ref":"main"}' $STAGING_DEPLOY_WEBHOOK || true
+    - echo "Deployment triggered"
+  environment:
+    name: staging
+    url: https://staging.rechain.ai
+  only:
+    - main
+
+# Deploy to production
+deploy-production:
+  stage: deploy
+  image: alpine:latest
+  script:
+    - echo "Deploying to production environment..."
+    - apk add --no-cache curl
+    - curl -X POST -H "Content-Type: application/json" -d '{"ref":"$CI_COMMIT_TAG"}' $PRODUCTION_DEPLOY_WEBHOOK || true
+    - echo "Deployment triggered"
+  environment:
+    name: production
+    url: https://rechain.ai
+  only:
+    - tags
+
+# Performance tests
+performance-tests:
+  stage: test
+  image: golang:${GO_VERSION}
+  script:
+    - cd rechain-ide
+    - echo "Running performance benchmarks..."
+    - for dir in orchestrator kernel quantum rag web6-3d; do
+        if [ -d "$dir" ]; then
+          echo "Benchmarking $dir..."
+          cd $dir && go test -bench=. -benchtime=1s ./... && cd ..
+        fi
+      done
+  artifacts:
+    paths:
+      - rechain-ide/**/benchmark.out
+    expire_in: 1 week
+  only:
+    - merge_requests
+    - main
+
+# Documentation generation
+docs:
+  stage: quality
+  image: alpine:latest
+  script:
+    - echo "Generating documentation..."
+    - apk add --no-cache git make
+    - make docs
+  artifacts:
+    paths:
+      - docs/
+    expire_in: 1 week
+  only:
+    - merge_requests
+    - main
+    - develop
+
+# Cache configuration
+cache:
+  key: ${CI_COMMIT_REF_SLUG}
+  paths:
+    - .cache/go-build
+    - .cache/go-mod
+    - node_modules/
+  policy: pull-push

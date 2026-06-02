@@ -1,0 +1,161 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://rechain-ide.org/schemas/merge_result.schema.json",
+  "title": "Merge Result",
+  "description": "Result of merging multiple model outputs in the REChain IDE orchestrator",
+  "type": "object",
+  "required": ["schema_version", "diff", "rationale", "confidence", "quality_score"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Version of the schema",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "examples": ["0.1.0", "1.0.0"]
+    },
+    "diff": {
+      "type": "string",
+      "description": "Final merged diff/patch",
+      "minLength": 1
+    },
+    "rationale": {
+      "type": "string",
+      "description": "Explanation of why this merge was chosen",
+      "minLength": 1
+    },
+    "confidence": {
+      "type": "number",
+      "description": "Confidence in the merge decision (0.0 to 1.0)",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "quality_score": {
+      "type": "number",
+      "description": "Overall quality score of the merged result (0.0 to 1.0)",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "selected_model_ids": {
+      "type": "array",
+      "description": "Model IDs that contributed to this merge",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "merge_strategy": {
+      "type": "string",
+      "description": "Strategy used for merging",
+      "enum": ["consensus", "weighted_average", "best_of_n", "quantum_optimized", "human_in_loop"]
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Additional metadata about the merge",
+      "properties": {
+        "total_models_considered": {
+          "type": "integer",
+          "description": "Total number of models considered",
+          "minimum": 1
+        },
+        "merge_duration_ms": {
+          "type": "number",
+          "description": "Time taken to perform the merge in milliseconds",
+          "minimum": 0.0
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the merge was performed"
+        },
+        "cost_usd": {
+          "type": "number",
+          "description": "Total cost of all model executions in USD",
+          "minimum": 0.0
+        }
+      }
+    },
+    "model_contributions": {
+      "type": "array",
+      "description": "Contributions from individual models",
+      "items": {
+        "$ref": "#/definitions/ModelContribution"
+      },
+      "default": []
+    },
+    "validation_results": {
+      "type": "object",
+      "description": "Results of validation checks on the merged result",
+      "properties": {
+        "syntax_check": {
+          "type": "boolean",
+          "description": "Whether the diff passes syntax check"
+        },
+        "compilation_check": {
+          "type": "boolean",
+          "description": "Whether the diff passes compilation check"
+        },
+        "test_passing": {
+          "type": "boolean",
+          "description": "Whether the diff passes tests"
+        },
+        "security_scan": {
+          "type": "boolean",
+          "description": "Whether the diff passes security scan"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "ModelContribution": {
+      "type": "object",
+      "required": ["model_id", "weight"],
+      "properties": {
+        "model_id": {
+          "type": "string",
+          "description": "Model identifier"
+        },
+        "weight": {
+          "type": "number",
+          "description": "Weight given to this model in the merge (0.0 to 1.0)",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "quality_score": {
+          "type": "number",
+          "description": "Quality score of this model's output"
+        },
+        "similarity_to_merged": {
+          "type": "number",
+          "description": "Similarity between this model's output and the merged result"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "schema_version": "0.1.0",
+      "diff": "@@ -10,7 +10,7 @@\n-    if (password.length < 6) {\n+    if (password.length < 8) {\n@@ -25,12 +25,12 @@\n-    validateEmail(email);\n+    validateEmailFormat(email);",
+      "rationale": "Selected GPT-4's fix for password length (more secure) and Claude's email validation fix (more robust). Consensus between 3 models.",
+      "confidence": 0.92,
+      "quality_score": 0.88,
+      "selected_model_ids": ["gpt-4", "claude-2", "codellama"],
+      "merge_strategy": "consensus",
+      "metadata": {
+        "total_models_considered": 3,
+        "merge_duration_ms": 1250,
+        "timestamp": "2023-10-15T14:45:00Z",
+        "cost_usd": 0.12
+      },
+      "model_contributions": [
+        {"model_id": "gpt-4", "weight": 0.4, "quality_score": 0.87, "similarity_to_merged": 0.95},
+        {"model_id": "claude-2", "weight": 0.35, "quality_score": 0.85, "similarity_to_merged": 0.92},
+        {"model_id": "codellama", "weight": 0.25, "quality_score": 0.82, "similarity_to_merged": 0.88}
+      ],
+      "validation_results": {
+        "syntax_check": true,
+        "compilation_check": true,
+        "test_passing": true,
+        "security_scan": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,208 @@
+# Staging environment values for REChain IDE
+# Overrides default values for staging deployment
+
+global:
+  image:
+    repository: registry.gitlab.com/rechain-ai/rechain-ide
+    tag: staging
+    pullPolicy: Always
+  
+  service:
+    type: ClusterIP
+  
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: "letsencrypt-staging"
+    hosts:
+      - host: staging.rechain.ai
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      - secretName: rechain-staging-tls
+        hosts:
+          - staging.rechain.ai
+  
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "500m"
+    limits:
+      memory: "1Gi"
+      cpu: "1000m"
+
+# Orchestrator
+orchestrator:
+  replicaCount: 2
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "500m"
+    limits:
+      memory: "1Gi"
+      cpu: "1000m"
+  
+  env:
+    - name: PORT
+      value: "8080"
+    - name: GIN_MODE
+      value: "release"
+    - name: LOG_LEVEL
+      value: "debug"
+    - name: RAG_URL
+      value: "http://{{ .Release.Name }}-rag:8082"
+    - name: KERNEL_URL
+      value: "http://{{ .Release.Name }}-kernel:8081"
+    - name: WEB6_URL
+      value: "http://{{ .Release.Name }}-web6-3d:3000"
+    - name: QUANTUM_URL
+      value: "http://{{ .Release.Name }}-quantum:8083"
+    - name: ORCH_WORKERS
+      value: "8"
+    - name: ORCH_QUEUE_SIZE
+      value: "500"
+    - name: REDIS_URL
+      value: "redis://{{ .Release.Name }}-redis-master:6379"
+    - name: POSTGRES_URL
+      value: "postgresql://{{ .Release.Name }}-postgresql:5432/rechain"
+
+# Kernel
+kernel:
+  replicaCount: 2
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "250m"
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+
+# Quantum
+quantum:
+  replicaCount: 2
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "250m"
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+
+# RAG
+rag:
+  replicaCount: 2
+  resources:
+    requests:
+      memory: "1Gi"
+      cpu: "500m"
+    limits:
+      memory: "2Gi"
+      cpu: "1000m"
+  
+  volume:
+    enabled: true
+    size: 50Gi
+    mountPath: /data
+
+# Web6-3D
+web6-3d:
+  replicaCount: 2
+  resources:
+    requests:
+      memory: "1Gi"
+      cpu: "500m"
+    limits:
+      memory: "2Gi"
+      cpu: "1000m"
+  
+  volume:
+    enabled: true
+    size: 20Gi
+    mountPath: /data
+
+# Redis
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    enabled: false
+  master:
+    persistence:
+      enabled: true
+      size: 20Gi
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "250m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+
+# PostgreSQL
+postgresql:
+  enabled: true
+  auth:
+    username: rechain
+    password: rechain-staging-password
+    database: rechain
+  primary:
+    persistence:
+      enabled: true
+      size: 50Gi
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "500m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+
+# Prometheus
+prometheus:
+  enabled: true
+  alertmanager:
+    enabled: false
+  server:
+    persistentVolume:
+      enabled: true
+      size: 50Gi
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "500m"
+      limits:
+        memory: "1Gi"
+        cpu: "1000m"
+
+# Grafana
+grafana:
+  enabled: true
+  adminUser: admin
+  adminPassword: staging-admin-password
+  persistence:
+    enabled: true
+    size: 20Gi
+  dashboards:
+    default:
+      rechain-dashboard:
+        gnetId: 1860
+        revision: 1
+        datasource: Prometheus
+
+# Nginx
+nginx:
+  enabled: true
+  controller:
+    service:
+      type: LoadBalancer
+    metrics:
+      enabled: true
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "250m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"

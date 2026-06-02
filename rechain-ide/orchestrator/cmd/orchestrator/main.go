@@ -19,7 +19,10 @@ import (
 	"time"
 
 	"rechain-ide/orchestrator/internal"
+	"rechain-ide/shared/auth"
+	"rechain-ide/shared/cache"
 	"rechain-ide/shared/logging"
+	"rechain-ide/shared/monitoring"
 )
 
 const schemaVersion = "0.1.0"
@@ -981,14 +984,243 @@ type SearchResult struct {
 	Matches       []string `json:"matches"`
 }
 
+// initializeAlertRules sets up alert rules for the monitoring system
+func initializeAlertRules(alertManager *monitoring.AlertManager) {
+	// High error rate alert
+	alertManager.AddRule(monitoring.AlertRule{
+		Name:        "high_error_rate",
+		Description: "Error rate exceeds 5%",
+		Severity:    monitoring.SeverityWarning,
+		Condition:   "rate(errors_total[5m]) > 0.05",
+		Duration:    5 * time.Minute,
+		Labels: map[string]string{
+			"service": "orchestrator",
+			"type":    "error_rate",
+		},
+		Annotations: map[string]string{
+			"summary":     "High error rate detected",
+			"description": "Error rate has exceeded 5% for 5 minutes",
+		},
+	})
+	
+	// High latency alert
+	alertManager.AddRule(monitoring.AlertRule{
+		Name:        "high_latency",
+		Description: "Average task latency exceeds 10 seconds",
+		Severity:    monitoring.SeverityWarning,
+		Condition:   "avg(task_duration_seconds) > 10",
+		Duration:    2 * time.Minute,
+		Labels: map[string]string{
+			"service": "orchestrator",
+			"type":    "latency",
+		},
+		Annotations: map[string]string{
+			"summary":     "High latency detected",
+			"description": "Average task latency has exceeded 10 seconds for 2 minutes",
+		},
+	})
+	
+	// Queue depth alert
+	alertManager.AddRule(monitoring.AlertRule{
+		Name:        "high_queue_depth",
+		Description: "Task queue depth exceeds 100",
+		Severity:    monitoring.SeverityCritical,
+		Condition:   "task_queue_size > 100",
+		Duration:    1 * time.Minute,
+		Labels: map[string]string{
+			"service": "orchestrator",
+			"type":    "queue",
+		},
+		Annotations: map[string]string{
+			"summary":     "High queue depth detected",
+			"description": "Task queue depth has exceeded 100 for 1 minute",
+		},
+	})
+	
+	// Memory usage alert
+	alertManager.AddRule(monitoring.AlertRule{
+		Name:        "high_memory_usage",
+		Description: "Memory usage exceeds 80%",
+		Severity:    monitoring.SeverityWarning,
+		Condition:   "memory_usage_percent > 80",
+		Duration:    3 * time.Minute,
+		Labels: map[string]string{
+			"service": "orchestrator",
+			"type":    "memory",
+		},
+		Annotations: map[string]string{
+			"summary":     "High memory usage detected",
+			"description": "Memory usage has exceeded 80% for 3 minutes",
+		},
+	})
+}
+
+// initializeDashboards sets up monitoring dashboards
+func initializeDashboards(dashboardManager *monitoring.DashboardManager) {
+	// Main orchestrator dashboard
+	dashboardManager.CreateDashboard(monitoring.Dashboard{
+		Name:        "orchestrator_overview",
+		Title:       "Orchestrator Overview",
+		Description: "Overview of orchestrator performance and metrics",
+		Panels: []monitoring.Panel{
+			{
+				Title: "HTTP Requests",
+				Type:  monitoring.PanelTypeGraph,
+				Metrics: []monitoring.MetricQuery{
+					{
+						Query: "rate(http_requests_total[5m])",
+						Label: "Requests per second",
+					},
+				},
+				Width:  12,
+				Height: 6,
+			},
+			{
+				Title: "Task Processing",
+				Type:  monitoring.PanelTypeGraph,
+				Metrics: []monitoring.MetricQuery{
+					{
+						Query: "rate(tasks_processed_total[5m])",
+						Label: "Tasks per second",
+					},
+				},
+				Width:  12,
+				Height: 6,
+			},
+			{
+				Title: "Queue Depth",
+				Type:  monitoring.PanelTypeGauge,
+				Metrics: []monitoring.MetricQuery{
+					{
+						Query: "task_queue_size",
+						Label: "Queue Depth",
+					},
+				},
+				Width:  6,
+				Height: 4,
+			},
+			{
+				Title: "Error Rate",
+				Type:  monitoring.PanelTypeGraph,
+				Metrics: []monitoring.MetricQuery{
+					{
+						Query: "rate(errors_total[5m])",
+						Label: "Error rate",
+					},
+				},
+				Width:  6,
+				Height: 4,
+			},
+		},
+	})
+	
+	// System metrics dashboard
+	dashboardManager.CreateDashboard(monitoring.Dashboard{
+		Name:        "system_metrics",
+		Title:       "System Metrics",
+		Description: "System resource usage and performance",
+		Panels: []monitoring.Panel{
+			{
+				Title: "Memory Usage",
+				Type:  monitoring.PanelTypeGraph,
+				Metrics: []monitoring.MetricQuery{
+					{
+						Query: "memory_usage_bytes",
+						Label: "Memory Usage",
+					},
+				},
+				Width:  12,
+				Height: 6,
+			},
+			{
+				Title: "CPU Usage",
+				Type:  monitoring.PanelTypeGraph,
+				Metrics: []monitoring.MetricQuery{
+					{
+						Query: "cpu_usage_percent",
+						Label: "CPU Usage",
+					},
+				},
+				Width:  12,
+				Height: 6,
+			},
+			{
+				Title: "Goroutines",
+				Type:  monitoring.PanelTypeGraph,
+				Metrics: []monitoring.MetricQuery{
+					{
+						Query: "goroutines_count",
+						Label: "Goroutines",
+					},
+				},
+				Width:  12,
+				Height: 6,
+			},
+		},
+	})
+}
+
 func main() {
 	rand.Seed(time.Now().UnixNano())
+	
+	// Initialize logging
+	logger := logging.NewLogger("orchestrator")
+	
 	store := NewTaskStore()
 	registry := NewDriverRegistry()
+	
+	// Initialize comprehensive monitoring system
+	monitoringMetrics := monitoring.NewMetrics("rechain", "orchestrator")
+	alertManager := monitoring.NewAlertManager(monitoringMetrics, logger)
+	dashboardManager := monitoring.NewDashboardManager(monitoringMetrics, logger)
+	
+	// Initialize monitoring integration
+	monitoringIntegration := internal.NewMonitoringIntegration(
+		monitoringMetrics,
+		alertManager,
+		dashboardManager,
+		logger,
+	)
+	
+	// Initialize task metrics recorder
+	taskMetricsRecorder := internal.NewTaskMetricsRecorder(monitoringMetrics, logger)
+	
+	// Initialize authentication system
+	authService := auth.NewAuthService(auth.Config{
+		JWTSecret:     os.Getenv("JWT_SECRET"),
+		TokenDuration: 24 * time.Hour,
+	}, logger)
+	
+	// Initialize caching system
+	cacheManager, err := cache.NewCacheManager(cache.Config{
+		MaxSize:         1000,
+		DefaultTTL:      5 * time.Minute,
+		CleanupInterval: 1 * time.Minute,
+	}, logger)
+	if err != nil {
+		log.Fatalf("Failed to initialize cache manager: %v", err)
+	}
+	
+	// Initialize task cache
+	taskCache := internal.NewTaskCache(cacheManager, logger, internal.TaskCacheConfig{
+		ModelResultsTTL:     10 * time.Minute,
+		RAGContextTTL:       15 * time.Minute,
+		TaskSpecsTTL:        30 * time.Minute,
+		MergeResultsTTL:     20 * time.Minute,
+	})
+	
+	// Keep legacy metrics for backward compatibility
 	metrics := &Metrics{}
 	metricsGlobal = metrics
+	
 	queue := NewTaskQueue(envInt("ORCH_QUEUE_SIZE", 200))
 	workers := envInt("ORCH_WORKERS", 4)
+	
+	// Initialize alert rules
+	initializeAlertRules(alertManager)
+	
+	// Initialize dashboards
+	initializeDashboards(dashboardManager)
 
 	registry.Register(StubDriver{id: "model_a", latency: 120 * time.Millisecond, diff: "diff --git a/file b/file\n+stub change A\n", costUSD: 0.01, quality: 0.7}, DriverMeta{
 		ID:           "model_a",
@@ -1378,7 +1610,11 @@ func main() {
 		})
 	})
 
-	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
+	// Prometheus metrics endpoint
+	mux.Handle("/metrics", promhttp.Handler())
+	
+	// Legacy metrics endpoint for backward compatibility
+	mux.HandleFunc("/legacy-metrics", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		pingSnap := pingSvc.Snapshot()
 		taskSnap := metrics.Snapshot()
@@ -1920,8 +2156,55 @@ func main() {
 
 	addr := ":8081"
 	log.Printf("orchestrator listening on %s", addr)
+	
+	// Create middleware chain
+	var handler http.Handler = mux
+	
+	// Add monitoring middleware
+	handler = monitoringIntegration.MetricsMiddleware(handler)
+	
+	// Add authentication middleware (skip for /health, /metrics, /legacy-metrics)
+	authMiddleware := internal.NewAuthMiddleware(authService, logger)
+	handler = authMiddleware.Middleware(handler, []string{
+		"/health",
+		"/metrics",
+		"/legacy-metrics",
+		"/ping-metrics",
+	})
+	
+	// Add caching middleware for specific endpoints
+	cacheMiddleware := internal.NewCacheMiddleware(cacheManager, logger, internal.CacheMiddlewareConfig{
+		DefaultTTL: 5 * time.Minute,
+		PathRules: map[string]time.Duration{
+			"/tasks":          2 * time.Minute,
+			"/dashboard/*":    1 * time.Minute,
+			"/models":         30 * time.Second,
+			"/models/health":  10 * time.Second,
+		},
+		SkipPaths: []string{
+			"/tasks/submit",
+			"/tasks/replay",
+			"/tasks/replay/batch",
+		},
+	})
+	handler = cacheMiddleware.Middleware(handler)
+	
+	// Add request ID logging
+	handler = logging.WithRequestID(handler)
+	
+	// Start workers
 	startWorkers(workers, queue, store, registry, ragURL, metrics)
-	if err := http.ListenAndServe(addr, logging.WithRequestID(mux)); err != nil {
+	
+	// Start system metrics collector
+	go internal.NewSystemMetricsCollector(monitoringMetrics, logger, 30*time.Second).Start()
+	
+	// Start alert manager
+	go alertManager.Start(1 * time.Minute)
+	
+	log.Printf("Monitoring system initialized with Prometheus metrics at /metrics")
+	log.Printf("Alert rules: %d, Dashboards: %d", len(alertManager.ListRules()), len(dashboardManager.ListDashboards()))
+	
+	if err := http.ListenAndServe(addr, handler); err != nil {
 		log.Fatal(err)
 	}
 }

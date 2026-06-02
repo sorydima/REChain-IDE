@@ -1,0 +1,82 @@
+{{- if .Values.orchestrator.enabled -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-orchestrator
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: orchestrator
+    component: ai-orchestration
+    chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+spec:
+  replicas: {{ .Values.orchestrator.replicaCount }}
+  selector:
+    matchLabels:
+      app: orchestrator
+      release: {{ .Release.Name }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: orchestrator
+        component: ai-orchestration
+        release: {{ .Release.Name }}
+        chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ .Values.orchestrator.service.port }}"
+        prometheus.io/path: "/metrics"
+    spec:
+      {{- if .Values.orchestrator.serviceAccountName }}
+      serviceAccountName: {{ .Values.orchestrator.serviceAccountName }}
+      {{- end }}
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+      - name: orchestrator
+        image: "{{ .Values.orchestrator.image.repository }}:{{ .Values.orchestrator.image.tag }}"
+        imagePullPolicy: {{ .Values.orchestrator.image.pullPolicy }}
+        ports:
+        - containerPort: {{ .Values.orchestrator.service.port }}
+          name: http
+          protocol: TCP
+        env:
+        {{- range .Values.orchestrator.env }}
+        - name: {{ .name }}
+          value: {{ .value | quote }}
+        {{- end }}
+        {{- if .Values.orchestrator.envFrom }}
+        envFrom:
+        {{- toYaml .Values.orchestrator.envFrom | nindent 10 }}
+        {{- end }}
+        resources:
+          {{- toYaml .Values.orchestrator.resources | nindent 12 }}
+        {{- if .Values.orchestrator.livenessProbe }}
+        livenessProbe:
+          {{- toYaml .Values.orchestrator.livenessProbe | nindent 12 }}
+        {{- end }}
+        {{- if .Values.orchestrator.readinessProbe }}
+        readinessProbe:
+          {{- toYaml .Values.orchestrator.readinessProbe | nindent 12 }}
+        {{- end }}
+        {{- if .Values.orchestrator.startupProbe }}
+        startupProbe:
+          {{- toYaml .Values.orchestrator.startupProbe | nindent 12 }}
+        {{- end }}
+        {{- if .Values.orchestrator.volumeMounts }}
+        volumeMounts:
+        {{- toYaml .Values.orchestrator.volumeMounts | nindent 12 }}
+        {{- end }}
+      {{- if .Values.orchestrator.volumes }}
+      volumes:
+      {{- toYaml .Values.orchestrator.volumes | nindent 8 }}
+      {{- end }}
+{{- end }}

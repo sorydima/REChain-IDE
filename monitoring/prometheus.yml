@@ -1,0 +1,60 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - "alerts.yml"
+
+scrape_configs:
+  # Prometheus itself
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Orchestrator metrics
+  - job_name: 'orchestrator'
+    static_configs:
+      - targets: ['orchestrator:8080']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+
+  # Kernel metrics
+  - job_name: 'kernel'
+    static_configs:
+      - targets: ['kernel:8081']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+
+  # Quantum metrics
+  - job_name: 'quantum'
+    static_configs:
+      - targets: ['quantum:8083']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+
+  # RAG metrics
+  - job_name: 'rag'
+    static_configs:
+      - targets: ['rag:8082']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+
+  # Node exporter for system metrics
+  - job_name: 'node'
+    static_configs:
+      - targets: ['node-exporter:9100']
+
+  # Redis metrics
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+
+  # PostgreSQL metrics
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+
+  # cAdvisor for container metrics
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['cadvisor:8080']

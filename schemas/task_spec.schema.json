@@ -1,0 +1,138 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://rechain-ide.org/schemas/task_spec.schema.json",
+  "title": "Task Specification",
+  "description": "Specification for a task to be processed by the REChain IDE orchestrator",
+  "type": "object",
+  "required": ["schema_version", "id", "type", "input"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Version of the schema",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "examples": ["0.1.0", "1.0.0"]
+    },
+    "id": {
+      "type": "string",
+      "description": "Unique identifier for the task",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[a-zA-Z0-9_-]+$"
+    },
+    "type": {
+      "type": "string",
+      "description": "Type of task",
+      "enum": ["patch", "review", "generate", "refactor", "test", "document"]
+    },
+    "input": {
+      "type": "string",
+      "description": "User prompt or input for the task",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "context": {
+      "type": "array",
+      "description": "Context references for the task",
+      "items": {
+        "$ref": "#/definitions/ContextRef"
+      },
+      "default": []
+    },
+    "constraints": {
+      "type": "array",
+      "description": "Constraints for the task",
+      "items": {
+        "$ref": "#/definitions/Constraint"
+      },
+      "default": []
+    },
+    "metadata": {
+      "$ref": "#/definitions/Metadata",
+      "default": {}
+    }
+  },
+  "definitions": {
+    "ContextRef": {
+      "type": "object",
+      "required": ["type", "path"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Type of context reference",
+          "enum": ["file", "directory", "url", "text"]
+        },
+        "path": {
+          "type": "string",
+          "description": "Path or identifier for the context",
+          "minLength": 1
+        },
+        "rev": {
+          "type": "string",
+          "description": "Revision or version identifier",
+          "minLength": 1
+        }
+      }
+    },
+    "Constraint": {
+      "type": "object",
+      "required": ["key", "value"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Constraint key",
+          "enum": ["max_tokens", "budget_usd", "models", "temperature", "timeout_seconds", "retries", "quality_threshold"]
+        },
+        "value": {
+          "type": ["string", "number", "boolean", "array"],
+          "description": "Constraint value"
+        }
+      }
+    },
+    "Metadata": {
+      "type": "object",
+      "properties": {
+        "requester": {
+          "type": "string",
+          "description": "Requester identifier",
+          "enum": ["vscode", "cli", "api", "web", "test"]
+        },
+        "priority": {
+          "type": "string",
+          "description": "Task priority",
+          "enum": ["low", "normal", "high", "critical"]
+        },
+        "tags": {
+          "type": "array",
+          "description": "Additional tags for the task",
+          "items": {
+            "type": "string"
+          }
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "schema_version": "0.1.0",
+      "id": "task_123",
+      "type": "patch",
+      "input": "Fix the bug in the login function",
+      "context": [
+        {"type": "file", "path": "src/app.ts", "rev": "abc123"}
+      ],
+      "constraints": [
+        {"key": "max_tokens", "value": 4096},
+        {"key": "budget_usd", "value": 0.25}
+      ],
+      "metadata": {
+        "requester": "vscode",
+        "priority": "normal"
+      }
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://rechain-ide.org/schemas/task_status.schema.json",
+  "title": "Task Status",
+  "description": "Status information for a task being processed by the REChain IDE orchestrator",
+  "type": "object",
+  "required": ["schema_version", "id", "state", "progress", "started_at", "updated_at"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Version of the schema",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "examples": ["0.1.0", "1.0.0"]
+    },
+    "id": {
+      "type": "string",
+      "description": "Unique identifier for the task",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[a-zA-Z0-9_-]+$"
+    },
+    "state": {
+      "type": "string",
+      "description": "Current state of the task",
+      "enum": ["pending", "running", "completed", "failed", "cancelled", "queued"]
+    },
+    "progress": {
+      "type": "number",
+      "description": "Progress of the task (0.0 to 1.0)",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the task started processing"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the task status was last updated"
+    },
+    "error": {
+      "type": "string",
+      "description": "Error message if the task failed"
+    },
+    "result_id": {
+      "type": "string",
+      "description": "Identifier of the result if task completed successfully"
+    },
+    "estimated_completion": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Estimated completion time"
+    },
+    "metrics": {
+      "type": "object",
+      "description": "Additional metrics about the task",
+      "properties": {
+        "models_processed": {
+          "type": "integer",
+          "description": "Number of models processed",
+          "minimum": 0
+        },
+        "time_elapsed_seconds": {
+          "type": "number",
+          "description": "Time elapsed since task started",
+          "minimum": 0
+        },
+        "cost_usd": {
+          "type": "number",
+          "description": "Cost incurred so far",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "schema_version": "0.1.0",
+      "id": "task_123",
+      "state": "running",
+      "progress": 0.5,
+      "started_at": "2023-10-15T14:30:00Z",
+      "updated_at": "2023-10-15T14:35:00Z",
+      "estimated_completion": "2023-10-15T14:40:00Z",
+      "metrics": {
+        "models_processed": 2,
+        "time_elapsed_seconds": 300,
+        "cost_usd": 0.15
+      }
+    },
+    {
+      "schema_version": "0.1.0",
+      "id": "task_456",
+      "state": "completed",
+      "progress": 1.0,
+      "started_at": "2023-10-15T14:00:00Z",
+      "updated_at": "2023-10-15T14:10:00Z",
+      "result_id": "result_789"
+    },
+    {
+      "schema_version": "0.1.0",
+      "id": "task_999",
+      "state": "failed",
+      "progress": 0.3,
+      "started_at": "2023-10-15T13:00:00Z",
+      "updated_at": "2023-10-15T13:05:00Z",
+      "error": "Model API timeout"
+    }
+  ]
+}

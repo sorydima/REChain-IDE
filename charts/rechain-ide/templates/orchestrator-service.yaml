@@ -1,0 +1,23 @@
+{{- if .Values.orchestrator.enabled -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-orchestrator
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: orchestrator
+    component: ai-orchestration
+    chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+spec:
+  type: {{ .Values.orchestrator.service.type }}
+  ports:
+  - port: {{ .Values.orchestrator.service.port }}
+    targetPort: http
+    protocol: TCP
+    name: http
+  selector:
+    app: orchestrator
+    release: {{ .Release.Name }}
+{{- end }}
